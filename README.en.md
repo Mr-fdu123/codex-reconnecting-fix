@@ -1,40 +1,55 @@
 # Codex stuck at “Reconnecting… 1/5” through “5/5” on Windows
 
-[中文教程](README.md) · [Case study in Chinese](docs/case-study.md) · [Optional checker](tools/check.py)
+[中文教程](README.md) · [Optional checker](tools/check.py)
 
-If every prompt waits through five retries and then answers normally, check whether the local Codex runtime is using your Windows system proxy. Our setup used ChatGPT desktop and Clash Verge. One turn spent **96 seconds waiting for HTTP fallback**. A newly started backend using the same proxy node completed four short test turns with zero retries. We later verified the desktop app itself.
+If your PC relies on a Windows system proxy and Codex keeps reconnecting before it answers, try the steps below. The manual fix requires no downloads or Python installation.
 
-This is a community report from one machine. Use this procedure if you already rely on a trusted system proxy. If you use only a web browser or mobile app, check [service status](https://status.openai.com/) and your network first.
+## 1. Open the user configuration
 
-## Fix
+1. Check **Windows Settings → Network & Internet → Proxy**. If you use Clash Verge, verify the address and HTTP or mixed port.
+2. Enter `%USERPROFILE%\.codex` in the File Explorer address bar. If your client uses a custom `CODEX_HOME`, open that directory instead.
+3. Back up `config.toml`, then open the original in Notepad. If it is missing, confirm the directory and create `config.toml` without a trailing `.txt` extension.
 
-1. Check **Windows Settings → Network & Internet → Proxy**. Verify your existing proxy settings. If you use Clash, compare the configured port with your HTTP or mixed port.
-2. Back up `%USERPROFILE%\.codex\config.toml`. If your client uses a custom `CODEX_HOME`, use the file there. Project-local config cannot enable this experimental feature. See [OpenAI’s system proxy documentation](https://learn.chatgpt.com/docs/enterprise/managed-configuration).
-3. Set the key below. If the file already contains a `[features]` section, add or edit just the key inside it. Preserve other settings and avoid duplicate keys.
+## 2. Enable the system proxy
 
-   ```toml
-   [features]
-   respect_system_proxy = true
-   ```
+If the file has no `[features]` section, append this block:
 
-4. Save your work. **Quit the application completely**, including any tray instance, then reopen it. You do not need to sign out. A new conversation can still reuse an old backend. For an editor extension, restart the editor. For a remote session, first identify where the backend actually runs.
-5. Send three short prompts in one conversation and a fourth in a new one. Wait for each reply. Check again after a few idle minutes. These are ordinary model requests and may count toward usage.
+```toml
+[features]
+respect_system_proxy = true
+```
 
-## Verify
+If `[features]` already exists, add or edit only `respect_system_proxy = true` inside it, before the next section. If you already have a top-level `features.respect_system_proxy = false`, change its value to `true`. Keep other settings intact and avoid duplicate keys or sections. Save the file.
 
-On Windows with Python 3.11+, download and extract the repository. Review [check.cmd](check.cmd) and [tools/check.py](tools/check.py), then double-click `check.cmd` or run the following from the repository root.
+## 3. Fully restart the client
+
+Save your work and wait for running tasks to finish. Keep the proxy enabled.
+
+- **Desktop:** choose **Quit** from the application menu or system tray, then reopen the app. You do not need to sign out. Closing a window or starting a new chat can leave the old backend running.
+- **Editor extension:** fully restart the editor.
+- **CLI:** exit the current Codex session and launch Codex again.
+
+## 4. Verify
+
+Send a short prompt, wait for the reply, then ask a follow-up. Try a new chat too. Check whether the repeated reconnects have stopped.
+
+For an optional read-only check on Windows with Python 3.11+, choose **Code → Download ZIP**, extract the archive and run this command in the extracted repository folder:
 
 ```powershell
 python -I -B -X utf8 .\tools\check.py --once --english
 ```
 
-The optional local checker only reads configuration, Windows proxy indicators, process metadata and selected local log fields. It sends no prompts or network probes. It currently expects the Windows Codex app server and a compatible `logs_2.sqlite` schema. Match the timestamps to your own prompts. Background activity may be included.
+- **File true, runtime false:** check the backend start time and configuration directory. Project-local configuration cannot enable this option.
+- **Runtime true, WEBSOCKET turns, no retries or fallbacks:** the setting is active.
+- **Runtime true, still reconnecting:** verify that the proxy and gateway permit WebSocket upgrades to `chatgpt.com` over TCP 443. For mid-response disconnects, check idle timeouts.
+- **No matching records:** wait for logs to update. The checker requires a local Windows Codex app server and a compatible `logs_2.sqlite` database.
 
-- **File true, runtime false** — confirm that the correct backend restarted and uses the intended configuration directory.
-- **Runtime true, successful upgrade, WEBSOCKET turns, zero retries and fallbacks** — matches our successful test. Connections can be reused.
-- **No matching rows** — inconclusive. Logging may be delayed, unavailable or different in your build.
-- **Still failing** — check whether your network allows secure WebSocket upgrades to `chatgpt.com` over TCP 443. If disconnects only occur later, check idle timeouts and message size limits. See [OpenAI network requirements](https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps) and [community issue #19821](https://github.com/openai/codex/issues/19821).
+## Undo
 
-**Rollback:** restore the previous value or remove the added key, save and fully restart. Keep subsequent edits intact.
+Restore the previous value or remove the key you added. Save and restart the client.
 
-Do not post raw logs, configuration files, credentials or subscription URLs. This project is independent of OpenAI and Clash.
+---
+
+This experimental option applies to supported local Codex runtimes. For browser or mobile issues, check your device network and [OpenAI service status](https://status.openai.com/).
+
+[OpenAI system proxy configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration) · [WebSocket network requirements](https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps)
